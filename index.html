@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>亮亮語音燈</title>
+  <style>
+    :root { --pink:#ff4d92; --violet:#7549ff; --cyan:#12cdf4; --yellow:#ffd52f; --ink:#27234c; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; color:var(--ink); font-family:"PingFang TC","Noto Sans TC",system-ui,sans-serif; background:radial-gradient(circle at 12% 10%,#ffeb75 0 8%,transparent 22%),radial-gradient(circle at 88% 14%,#8cecff 0 8%,transparent 24%),linear-gradient(135deg,#ffb2d0,#c9b5ff 48%,#8eeeff); display:grid; place-items:center; padding:24px; overflow-x:hidden; }
+    .spark { position:fixed; pointer-events:none; font-size:clamp(24px,5vw,48px); animation:float 4s ease-in-out infinite; } .s1{top:5%;left:8%}.s2{top:18%;right:8%;animation-delay:-1.5s}.s3{bottom:8%;left:9%;animation-delay:-2.6s}.s4{bottom:5%;right:11%;animation-delay:-.8s}
+    @keyframes float { 50% { transform:translateY(-16px) rotate(15deg); } }
+    main { width:min(100%,580px); text-align:center; background:rgba(255,255,255,.88); border:4px solid rgba(255,255,255,.8); border-radius:34px; padding:24px 24px 28px; box-shadow:0 20px 60px #523c9660; backdrop-filter:blur(12px); }
+    .logo { width:132px; height:132px; object-fit:contain; margin:-10px auto 0; filter:drop-shadow(0 8px 5px #58407835); }
+    h1 { margin:-4px 0 2px; font-size:clamp(30px,7vw,42px); letter-spacing:.06em; color:#6542d9; } .subtitle { margin:0 0 20px; font-weight:700; }
+    .status { min-height:58px; padding:14px 16px; border-radius:18px; background:#f3efff; font-weight:800; display:grid; place-items:center; } .status.listening { background:#fff0a9; color:#8c5c00; animation:pulse 1s infinite; } .status.ok { background:#d9fff2; color:#007b5d; } .status.error { background:#ffe1eb; color:#b40043; }
+    @keyframes pulse { 50% { transform:scale(1.02); } }
+    .mic { width:160px; height:160px; border:0; border-radius:50%; margin:22px auto 12px; cursor:pointer; color:white; font-size:64px; background:linear-gradient(145deg,var(--pink),#ff2783 55%,#d51875); box-shadow:0 12px 0 #b71562,0 20px 34px #ff469b77; transition:.15s; } .mic:hover{transform:translateY(-3px)} .mic:active,.mic.active{transform:translateY(9px);box-shadow:0 3px 0 #b71562,0 9px 18px #ff469b77}
+    .hint { margin:4px 0 18px; font-size:14px; font-weight:700; } .buttons { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+    .quick { border:0; border-radius:16px; padding:14px 10px; cursor:pointer; color:white; font-weight:900; font-size:18px; box-shadow:0 5px 0 #0002; transition:.15s; } .quick:active{transform:translateY(4px);box-shadow:0 1px 0 #0002}.on{background:linear-gradient(135deg,#ffbf00,#ff7d22)}.off{background:linear-gradient(135deg,#26cdea,#6067f2)}
+    details { text-align:left; margin-top:20px; background:#f7f5ff; border-radius:14px; padding:12px 14px; font-size:13px; } summary{cursor:pointer;font-weight:800} label{display:block;margin-top:12px;font-weight:700} input{width:100%;margin-top:5px;border:2px solid #dcd5ff;border-radius:10px;padding:10px;font:inherit;color:var(--ink)}
+    .heard { font-size:14px; min-height:21px; margin:13px 0 0; color:#635c88; }
+  </style>
+</head>
+<body>
+  <span class="spark s1">✨</span><span class="spark s2">🌟</span><span class="spark s3">💖</span><span class="spark s4">⚡</span>
+  <main>
+    <img class="logo" src="logo.png" alt="戴耳機麥克風的可愛燈泡">
+    <h1>亮亮語音燈</h1><p class="subtitle">說「開燈」或「關燈」，我來通知 ESP32！</p>
+    <div id="status" class="status">按下麥克風，開始說話</div>
+    <button id="mic" class="mic" type="button" aria-label="開始語音辨識">🎙️</button>
+    <p class="hint">支援：開燈、打開燈、關燈、熄燈</p>
+    <div class="buttons"><button class="quick on" data-command="開燈">☀️ 開燈</button><button class="quick off" data-command="關燈">🌙 關燈</button></div>
+    <p id="heard" class="heard"></p>
+    <details><summary>⚙️ Node-RED 位址設定</summary><label for="endpoint">Node-RED 語音接收網址<input id="endpoint" value="http://127.0.0.1:1880/voice-led" inputmode="url"></label></details>
+  </main>
+  <script>
+    const statusEl=document.querySelector('#status'), heardEl=document.querySelector('#heard'), mic=document.querySelector('#mic'), endpoint=document.querySelector('#endpoint');
+    const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+    function show(message,type=''){ statusEl.textContent=message; statusEl.className=`status ${type}`; }
+    async function send(text){
+      heardEl.textContent=`辨識結果：${text}`; show('正在把指令送給 Node-RED…','listening');
+      try {
+        const response=await fetch(endpoint.value.trim(),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8'},body:new URLSearchParams({text})});
+        if(!response.ok) throw new Error(`HTTP ${response.status}`);
+        const result=await response.json();
+        show(result.ok ? `已送出：${result.command}` : '聽到了，但不是開燈／關燈指令','ok');
+      } catch(error) { show('無法連到 Node-RED，請檢查網址與流程是否已部署','error'); console.error(error); }
+    }
+    document.querySelectorAll('.quick').forEach(btn=>btn.addEventListener('click',()=>send(btn.dataset.command)));
+    if(!Recognition){ show('此瀏覽器不支援語音辨識，請用 Chrome 或 Edge','error'); mic.disabled=true; }
+    else {
+      const recognition=new Recognition(); recognition.lang='zh-TW'; recognition.interimResults=false; recognition.continuous=false;
+      recognition.onstart=()=>{mic.classList.add('active');show('正在聽，請說「開燈」或「關燈」…','listening');};
+      recognition.onresult=e=>send(e.results[0][0].transcript);
+      recognition.onerror=e=>show(`語音辨識失敗：${e.error}`,'error');
+      recognition.onend=()=>mic.classList.remove('active');
+      mic.addEventListener('click',()=>recognition.start());
+    }
+  </script>
+</body>
+</html>
